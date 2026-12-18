@@ -353,6 +353,18 @@ def run_jacker(args):
         check("print loads slot 2 (T1)", loaded2)
         emu.control("remove 2")
         t0 = time.time()
+        # Kiln 1.19+: the IFS runout only arms the refill; the swap waits
+        # for the filament end to pass the toolhead sensor. Older Kiln
+        # (no refill_pending) swaps at once.
+        armed = wait_for(lambda: (lambda i: i.get('refill_pending')
+                                  or ("continued" in (i.get('refill') or "")
+                                      and 'refill_pending' not in i))(
+            api.query("ifs")['ifs']), 30)
+        if isinstance(armed, dict):
+            check("auto-refill armed across units: slot 2 -> backup 6",
+                  armed == {'slot': 2, 'backup': 6}, str(armed))
+            # What the toolhead sensor's runout_gcode does, after its pause
+            api.gcode("PAUSE\nIFS_RUNOUT")
         refilled = wait_for(lambda: "continued" in (
             api.query("ifs")['ifs']['refill'] or ""), 90)
         st = api.query("ifs", "print_stats")
